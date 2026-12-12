@@ -628,158 +628,24 @@ class _PersonFormState extends State<_PersonForm> {
 
   /// 양력 및 음력(평달·윤달, 음력 2월 29·30일 포함)을 모두 정확히 선택할 수 있는 만세력 전용 연·월·일 다이얼로그
   Future<void> _showManseryeokDatePicker(BuildContext context) async {
-    final nowKst = SajuCalculator.nowKst();
-    int selYear = widget.date?.year ?? 1998;
-    int selMonth = widget.date?.month ?? 5;
-    int selDay = widget.date?.day ?? 15;
-
-    await showDialog(
+    final selected = await showModalBottomSheet<({DateTime date, bool asSolar})>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final maxDay = _InputScreenState._maxValidDay(
-            selYear,
-            selMonth,
-            widget.calendar,
-          );
-          if (selDay > maxDay) selDay = maxDay;
-
-          final leapMonthInYear = LunarConverter.leapMonthOfYear(selYear);
-          final isLunar =
-              widget.calendar == 'lunar' || widget.calendar == 'lunar_leap';
-          final calLabel = switch (widget.calendar) {
-            'lunar' => '음력(평달)',
-            'lunar_leap' => '음력(윤달)',
-            _ => '양력',
-          };
-
-          // 변환 미리보기
-          String previewText = '';
-          if (isLunar) {
-            final conv = LunarConverter.toSolar(
-              selYear,
-              selMonth,
-              selDay,
-              isLeapMonth: widget.calendar == 'lunar_leap',
-            );
-            if (conv != null) {
-              previewText =
-                  '→ 양력 ${conv.solarDate.year}년 ${conv.solarDate.month}월 ${conv.solarDate.day}일 (${maxDay == 30 ? "대월 30일" : "소월 29일"})';
-            }
-          }
-
-          return AlertDialog(
-            title: Text(
-              '생년월일 선택 ($calLabel)',
-              style: AppTheme.serif(size: 16, weight: FontWeight.w700),
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 4,
-                      child: DropdownButtonFormField<int>(
-                        initialValue: selYear,
-                        decoration: _dec('연도'),
-                        items: List.generate(
-                          nowKst.year - 1920 + 1,
-                          (i) => 1920 + i,
-                        ).reversed.map((y) {
-                          return DropdownMenuItem(
-                            value: y,
-                            child: Text('$y년', style: AppTheme.sans(size: 13.5)),
-                          );
-                        }).toList(),
-                        onChanged: (v) {
-                          if (v != null) setDialogState(() => selYear = v);
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 3,
-                      child: DropdownButtonFormField<int>(
-                        initialValue: selMonth,
-                        decoration: _dec('월'),
-                        items: List.generate(12, (i) => i + 1).map((m) {
-                          final isLeapM = isLunar && leapMonthInYear == m;
-                          return DropdownMenuItem(
-                            value: m,
-                            child: Text(
-                              isLeapM ? '$m월(윤)' : '$m월',
-                              style: AppTheme.sans(size: 13.5),
-                            ),
-                          );
-                        }).toList(),
-                        onChanged: (v) {
-                          if (v != null) setDialogState(() => selMonth = v);
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 3,
-                      child: DropdownButtonFormField<int>(
-                        key: ValueKey('day_${selYear}_${selMonth}_$maxDay'),
-                        initialValue: selDay,
-                        decoration: _dec('일'),
-                        items: List.generate(maxDay, (i) => i + 1).map((d) {
-                          return DropdownMenuItem(
-                            value: d,
-                            child: Text('$d일', style: AppTheme.sans(size: 13.5)),
-                          );
-                        }).toList(),
-                        onChanged: (v) {
-                          if (v != null) setDialogState(() => selDay = v);
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                if (previewText.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    previewText,
-                    style: AppTheme.sans(
-                      size: 12,
-                      weight: FontWeight.w600,
-                      color: AppColors.accent,
-                    ),
-                  ),
-                ],
-                if (widget.calendar == 'lunar_leap' &&
-                    leapMonthInYear != selMonth) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    '※ $selYear년의 윤달은 ${leapMonthInYear != null ? "윤$leapMonthInYear월" : "없음"}이므로 $selMonth월은 평달 기준으로 자동 변환됩니다.',
-                    style: AppTheme.sans(
-                      size: 11.5,
-                      color: AppColors.mutedForeground,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('취소'),
-              ),
-              ElevatedButton(
-                onPressed: () {
-                  widget.onDate(DateTime(selYear, selMonth, selDay));
-                  Navigator.of(ctx).pop();
-                },
-                child: const Text('선택 완료'),
-              ),
-            ],
-          );
-        },
+      isScrollControlled: true,
+      useSafeArea: true,
+      constraints: const BoxConstraints(maxWidth: 480),
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      builder: (_) => _BirthCalendar(
+        initial: widget.date ?? DateTime(1998, 5, 15),
+        calendar: widget.calendar,
       ),
     );
+    if (!mounted || selected == null) return;
+    if (selected.asSolar) widget.onCalendar('solar');
+    widget.onDate(selected.date);
   }
 
   String _formatSolarOffset(int minutes) =>
@@ -787,7 +653,7 @@ class _PersonFormState extends State<_PersonForm> {
 
   Future<void> _showAnimatedTimePicker(BuildContext context) async {
     final parsed = _InputScreenState._parseTime(widget.time);
-    final initHour = parsed?.$1 ?? 12;
+    final initHour = parsed?.$1 ?? 0;
     final initMin = parsed?.$2 ?? 0;
 
     await showGeneralDialog<void>(
@@ -1809,6 +1675,294 @@ class _StepQuestion extends StatelessWidget {
   }
 }
 
+class _BirthCalendar extends StatefulWidget {
+  final DateTime initial;
+  final String calendar;
+  const _BirthCalendar({required this.initial, required this.calendar});
+
+  @override
+  State<_BirthCalendar> createState() => _BirthCalendarState();
+}
+
+class _BirthCalendarState extends State<_BirthCalendar> {
+  late int year = widget.initial.year;
+  late int month = widget.initial.month;
+  late int preferredDay = widget.initial.day;
+  final lastYear = SajuCalculator.nowKst().year;
+  static const week = ['일', '월', '화', '수', '목', '금', '토'];
+
+  void move(int delta) {
+    final next = DateTime(year, month + delta);
+    setState(() {
+      year = next.year;
+      month = next.month;
+    });
+  }
+
+  Widget menu(
+    String label,
+    int value,
+    int first,
+    int last,
+    ValueChanged<int> update,
+  ) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppColors.muted,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<int>(
+          key: ValueKey('birth-$label'),
+          value: value,
+          isExpanded: true,
+          menuMaxHeight: 320,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          borderRadius: BorderRadius.circular(16),
+          dropdownColor: Colors.white,
+          icon: const Icon(
+            Icons.expand_more,
+            size: 18,
+            color: Color(0xff8c6819),
+          ),
+          style: AppTheme.sans(
+            size: 15,
+            weight: FontWeight.w700,
+            color: AppColors.primary,
+          ).copyWith(fontVariations: const [FontVariation('wght', 650)]),
+          items: [
+            for (int i = first; i <= last; i++)
+              DropdownMenuItem(
+                value: i,
+                child: Center(child: Text('$i$label')),
+              ),
+          ],
+          onChanged: (v) {
+            if (v != null) setState(() => update(v));
+          },
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final leap = widget.calendar == 'lunar_leap';
+    final lunar = leap || widget.calendar == 'lunar';
+    final label = leap
+        ? '음력(윤달)'
+        : lunar
+        ? '음력(평달)'
+        : '양력';
+    final maxDay = _InputScreenState._maxValidDay(year, month, widget.calendar);
+    final day = preferredDay.clamp(1, maxDay);
+    final first = lunar
+        ? LunarConverter.toSolar(year, month, 1, isLeapMonth: leap)?.solarDate
+        : DateTime(year, month);
+    final offset = (first?.weekday ?? 7) % 7;
+    final converted = lunar
+        ? LunarConverter.toSolar(year, month, day, isLeapMonth: leap)
+        : null;
+    final solar = converted?.solarDate;
+    // DateTime normalizes lunar-only dates such as February 30 into March.
+    final asSolar = lunar && day > DateTime(year, month + 1, 0).day;
+    final fallback = leap && converted?.isLeapMonthApplied != true;
+    const ink = AppColors.primary;
+    Color color(int col) => col == 0
+        ? const Color(0xffbd4a44)
+        : col == 6
+        ? AppColors.accentSoft
+        : ink;
+    Widget cell(int i) {
+      final number = i - offset + 1;
+      if (number < 1 || number > maxDay) return const SizedBox.shrink();
+      final selected = number == day;
+      return Semantics(
+        button: true,
+        selected: selected,
+        label: '$year년 $month월 $number일',
+        child: InkResponse(
+          key: ValueKey('birth-day-$number'),
+          radius: 22,
+          onTap: () => setState(() => preferredDay = number),
+          child: Center(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 140),
+              width: 36,
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: selected ? ink : Colors.transparent,
+                border: Border.all(
+                  color: selected ? AppColors.gold : Colors.transparent,
+                  width: 1.5,
+                ),
+              ),
+              child: ExcludeSemantics(
+                child: Text(
+                  '$number',
+                  style:
+                      AppTheme.sans(
+                        size: 15,
+                        height: 1.1,
+                        weight: selected ? FontWeight.w800 : FontWeight.w500,
+                        color: selected ? AppColors.goldLight : color(i % 7),
+                      ).copyWith(
+                        fontVariations: [
+                          FontVariation('wght', selected ? 750 : 450),
+                        ],
+                      ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 34,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.muted,
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+            Row(
+              children: [
+                const Icon(
+                  Icons.calendar_month_rounded,
+                  size: 19,
+                  color: Color(0xff8c6819),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '생년월일 선택',
+                    style: AppTheme.sans(
+                      size: 17,
+                      weight: FontWeight.w700,
+                      color: ink,
+                    ),
+                  ),
+                ),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: AppColors.muted,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 3,
+                    ),
+                    child: Text(
+                      label,
+                      style: AppTheme.sans(
+                        size: 12,
+                        color: const Color(0xff795611),
+                        weight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: '닫기',
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close, size: 20),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                IconButton(
+                  tooltip: '이전 달',
+                  onPressed: year == 1920 && month == 1 ? null : () => move(-1),
+                  icon: const Icon(Icons.chevron_left),
+                ),
+                Expanded(
+                  flex: 6,
+                  child: menu('년', year, 1920, lastYear, (v) => year = v),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 5,
+                  child: menu('월', month, 1, 12, (v) => month = v),
+                ),
+                IconButton(
+                  tooltip: '다음 달',
+                  onPressed: year == lastYear && month == 12
+                      ? null
+                      : () => move(1),
+                  icon: const Icon(Icons.chevron_right),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                for (int i = 0; i < 7; i++)
+                  Expanded(
+                    child: Center(
+                      child: Text(
+                        week[i],
+                        style: AppTheme.sans(
+                          size: 13,
+                          weight: FontWeight.w600,
+                          color: color(i),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            for (int row = 0; row < 6; row++)
+              SizedBox(
+                height: 44,
+                child: Row(
+                  children: [
+                    for (int c = 0; c < 7; c++)
+                      Expanded(child: cell(row * 7 + c)),
+                  ],
+                ),
+              ),
+            if (solar != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Text(
+                  '${fallback ? "윤달이 없어 평달 적용 · " : ""}양력 ${solar.year}년 ${solar.month}월 ${solar.day}일',
+                  style: AppTheme.sans(size: 13, weight: FontWeight.w600),
+                ),
+              ),
+            const SizedBox(height: 6),
+            GradientButton(
+              label: asSolar ? '양력으로 변환해 선택' : '$year년 $month월 $day일 선택 완료',
+              icon: Icons.check,
+              gold: false,
+              onPressed: lunar && solar == null
+                  ? null
+                  : () => Navigator.pop(context, (
+                      date: asSolar ? solar! : DateTime(year, month, day),
+                      asSolar: asSolar,
+                    )),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// 애니메이션 3단 드럼 휠 출생시간 선택 다이얼로그 (실시간 12시진·진태양시 프리뷰)
 class _BirthTimePickerDialog extends StatefulWidget {
   final int initialHour24;
@@ -1837,7 +1991,7 @@ class _BirthTimePickerDialog extends StatefulWidget {
 
 class _BirthTimePickerDialogState extends State<_BirthTimePickerDialog> {
   late int _periodIdx; // 0: 오전, 1: 오후
-  late int _hour12Idx; // 0..11 -> 1시..12시
+  late int _hour12Idx; // 0..11 -> 12시, 1시..11시
   late int _minuteIdx; // 0..59 -> 00분..59분
 
   late final FixedExtentScrollController _periodCtrl;
@@ -1848,10 +2002,7 @@ class _BirthTimePickerDialogState extends State<_BirthTimePickerDialog> {
   void initState() {
     super.initState();
     _periodIdx = widget.initialHour24 < 12 ? 0 : 1;
-    final h12 = (widget.initialHour24 % 12 == 0)
-        ? 12
-        : (widget.initialHour24 % 12);
-    _hour12Idx = h12 - 1;
+    _hour12Idx = widget.initialHour24 % 12;
     _minuteIdx = widget.initialMinute.clamp(0, 59);
 
     _periodCtrl = FixedExtentScrollController(initialItem: _periodIdx);
@@ -1867,13 +2018,7 @@ class _BirthTimePickerDialogState extends State<_BirthTimePickerDialog> {
     super.dispose();
   }
 
-  int get _hour24 {
-    final h12 = _hour12Idx + 1;
-    if (_periodIdx == 0) {
-      return h12 == 12 ? 0 : h12;
-    }
-    return h12 == 12 ? 12 : h12 + 12;
-  }
+  int get _hour24 => _periodIdx * 12 + _hour12Idx;
 
   Widget _buildWheel({
     required FixedExtentScrollController controller,
@@ -2108,7 +2253,7 @@ class _BirthTimePickerDialogState extends State<_BirthTimePickerDialog> {
                           controller: _hourCtrl,
                           itemCount: 12,
                           selectedIndex: _hour12Idx,
-                          labelBuilder: (i) => '${i + 1}시',
+                          labelBuilder: (i) => '${i == 0 ? 12 : i}시',
                           onChanged: (i) => setState(() => _hour12Idx = i),
                         ),
                       ),
